@@ -3,6 +3,7 @@
 const frame=document.getElementById('p31-frame');
 
  // Stage23 QA diagnostics: only read on explicit request; no polling or writes.
+ const stage25DeveloperDiagnostics=new URLSearchParams(window.location.search).get('diagnostics')==='1';
  const stage23UiSamples=new Map();
  function stage23UiRecord(key,elapsed){
   if(!Number.isFinite(elapsed)||elapsed<0||!key)return;
@@ -36,7 +37,7 @@ const frame=document.getElementById('p31-frame');
   btn.addEventListener('click',()=>{try{report.textContent=stage23PerfReport(frame?.contentWindow?.__p8PerfApi?.snapshot());}catch(_e){report.textContent='診断情報を取得できません。';}});
   section.append(h,note,btn,report);panel.append(section);
  }
- stage23InstallPerfPanel();
+ if(stage25DeveloperDiagnostics)stage23InstallPerfPanel();
 
 const status=document.getElementById('p31-connection');
 // UI confirmations must be owned by D07F, never triggered through hidden P31 buttons.
@@ -224,7 +225,7 @@ function stage19SameInput(context){
  return stage19SameData(context)&&!!stage19ReadInput(true);
 }
 function stage19DiagnosticText(message,phase){
- return message+'［Fix1-Diag '+phase+' / '+stage19Diagnostic+'］';
+ return stage25DeveloperDiagnostics?message+'［Fix1-Diag '+phase+' / '+stage19Diagnostic+'］':message;
 }
 function stage19ShowDraft(){bonusDialog.querySelector('#stage19-award-games').textContent=stage19BonusDraft===null?'未設定':stage19BonusDraft+' G';}
 bonusDialog.querySelector('#stage19-award-games').addEventListener('click',()=>{
