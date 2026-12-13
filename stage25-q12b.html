@@ -60,7 +60,7 @@ const fixtures={low:[2.6,4.3,5.4,5.8,5.9,5.75,5.85,5.8],high:[8,7.2,6.5,6.05,5.9
 function fixture(key){const id='mock',events=[];let g=0,grape=0,seq=0;const push=(type,extra={})=>events.push({type,sessionId:id,sequence:++seq,...extra});const rates=fixtures[key];for(let i=0;i<rates.length;i++){const next=(i===0?26:(i===1?600:1000*(i-1)));if(next<=g)continue;const target=Math.round(next/rates[i]);for(let j=grape;j<target;j++)push('GRAPE_COUNTED');grape=target;push('GAMES_RECORDED',{delta:next-g,measuredBoth:true});g=next;}return {ok:true,session:{id,personalG:g,grape,measuredG:g,bb:0,rb:0,hasUnmeasuredG:false},events};}
 let revision=1,current=fixture('low');const frame=document.getElementById('p31-frame');function install(){frame.contentWindow.__p8ViewsApi={revision:()=>revision,snapshot:()=>current};}install();frame.addEventListener('load',install);
 document.getElementById('case').onchange=e=>{current=fixture(e.target.value);revision++;install();document.querySelector('[data-stage24-graph-mode="grape"]').click();};document.getElementById('theme').onclick=()=>document.body.classList.toggle('light');
-</script><script src="stage25-q12b-grape.js?v=1"></script><script>
+</script><script src="stage25-q12b-grape.js?v=2"></script><script>
 document.querySelector('[data-stage24-graph-mode="grape"]').click();let result;
 document.getElementById('test').onclick=()=>{const A=window.Stage24Grape,old=window.Stage24OriginalGrape,checks={};let fatal=null;
 try{
@@ -78,7 +78,7 @@ const guide=svg.querySelector('line[visibility]'),dot=svg.querySelector('circle[
 const pos=(g,y=100)=>{const p=svg.createSVGPoint();p.x=48+g/r.g*(right-48);p.y=y;return p.matrixTransform(svg.getScreenCTM());};
 const fire=(name,p,target=hit)=>target.dispatchEvent(new PointerEvent(name,{bubbles:true,pointerId:1,pointerType:'touch',isPrimary:true,button:0,clientX:p.x,clientY:p.y}));
 const tap=g=>{const p=pos(g);fire('pointerdown',p);fire('pointerup',p);};const label=p=>p.g.toLocaleString()+'G ／ ぶどう '+p.grape.toLocaleString()+'回 ／ 1/'+p.rate.toFixed(2);
-tap(expected.g);checks.domTap=tip.textContent===label(expected)&&guide.getAttribute('visibility')==='visible'&&dot.getAttribute('visibility')==='visible';
+const initialHeight=tip.getBoundingClientRect().height,initialSvgTop=svg.getBoundingClientRect().top;checks.domTipAbove=tip.nextElementSibling===svg;tap(expected.g);checks.domStableHeight=Math.abs(tip.getBoundingClientRect().height-initialHeight)<0.5&&Math.abs(svg.getBoundingClientRect().top-initialSvgTop)<0.5;checks.domRateEmphasis=tip.querySelector('strong')?.textContent==='1/'+expected.rate.toFixed(2);checks.domTap=tip.textContent===label(expected)&&guide.getAttribute('visibility')==='visible'&&dot.getAttribute('visibility')==='visible';
 tap(expected.g);checks.domRetap=guide.getAttribute('visibility')==='hidden'&&dot.getAttribute('visibility')==='hidden';
 const first=valid[0],last=valid.at(-1);fire('pointerdown',pos(first.g));fire('pointermove',pos(last.g));fire('pointerup',pos(last.g));checks.domDrag=tip.textContent===label(last);
 fire('pointerdown',pos(0,10),svg);checks.domMarginDismiss=guide.getAttribute('visibility')==='hidden';
@@ -88,5 +88,5 @@ checks.domNoDataMutation=JSON.stringify(A.build(current))===JSON.stringify(r);
 select.value='empty';select.dispatchEvent(new Event('change'));checks.domEmpty=!document.querySelector('#stage24-grape-content svg');
 select.value='inside';select.dispatchEvent(new Event('change'));
 }catch(e){fatal=e?.message||String(e);}
-result={sourceCommit:'48f35e9534847209cdbaee8da8f694e776cb681d',scope:'mock snapshots; actual candidate renderer; synthetic pointer events; real touch and scrolling not covered; no database',checks,fatal,pass:!fatal&&Object.values(checks).every(Boolean)};document.getElementById('report').textContent=JSON.stringify(result,null,2);document.getElementById('copy').disabled=false;};document.getElementById('copy').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(result,null,2));document.getElementById('copy').textContent='コピー済み';}catch{}};
+result={sourceCommit:'2b0494c920c2b433a319470898a09a9d9a140376',scope:'mock snapshots; actual candidate renderer; synthetic pointer events; real touch and scrolling not covered; no database',checks,fatal,pass:!fatal&&Object.values(checks).every(Boolean)};document.getElementById('report').textContent=JSON.stringify(result,null,2);document.getElementById('copy').disabled=false;};document.getElementById('copy').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(result,null,2));document.getElementById('copy').textContent='コピー済み';}catch{}};
 </script></body></html>
