@@ -109,17 +109,22 @@ function render(){
   const dot=add('circle',{cx:48,cy:axis.top,r:4,fill:'#48b78e',stroke:'currentColor','stroke-width':1,visibility:'hidden','pointer-events':'none'});
   const tip=el('p','グラフをタッチすると記録値を確認できます。',host);tip.setAttribute('aria-live','off');tip.style.cssText='box-sizing:border-box;height:4em;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;align-content:center;gap:0 .5em;margin:4px 0;padding:4px;border:1px solid currentColor;border-radius:8px;font-size:13px;line-height:1.3;';host.insertBefore(tip,svg);
   const hit=add('rect',{x:48,y:axis.top,width:right-48,height:axis.bottom-axis.top,fill:'transparent',style:'touch-action:pan-y;cursor:crosshair'});
-  let activePointer=null,startX=0,startY=0,moved=false,selected=null;
+  let activePointer=null,startX=0,startY=0,moved=false,selected=null,marginPointer=null;
   function clear(){selected=null;guide.setAttribute('visibility','hidden');dot.setAttribute('visibility','hidden');tip.textContent='グラフをタッチすると記録値を確認できます。';}
   function show(p){if(!p)return;selected=p;const px=x(p.g);guide.setAttribute('x1',px);guide.setAttribute('x2',px);guide.setAttribute('visibility','visible');dot.setAttribute('cx',px);dot.setAttribute('cy',y(p.rate));dot.setAttribute('visibility','visible');tip.replaceChildren();const summary=document.createElement('span');summary.textContent=p.g.toLocaleString()+'G ／ ぶどう '+p.grape.toLocaleString()+'回 ／ ';const rate=document.createElement('strong');rate.textContent=fmt(p.rate);rate.style.fontSize='1.3em';tip.append(summary,rate);}
   function at(e){const matrix=svg.getScreenCTM();if(!matrix)return null;const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;let local;try{local=pt.matrixTransform(matrix.inverse());}catch(_e){return null;}return nearestRecordedPoint(valid,Math.max(0,Math.min(r.g,(local.x-48)/(right-48)*r.g)));}
   hit.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0)return;activePointer=e.pointerId;startX=e.clientX;startY=e.clientY;moved=false;});
   hit.addEventListener('pointermove',e=>{if(e.pointerId!==activePointer)return;const dx=Math.abs(e.clientX-startX),dy=Math.abs(e.clientY-startY);if(!moved&&dx<5&&dy<5)return;if(!moved&&dy>dx){activePointer=null;return;}moved=true;try{hit.setPointerCapture(e.pointerId);}catch(_e){}show(at(e));});
-  hit.addEventListener('pointerup',e=>{if(e.pointerId!==activePointer)return;activePointer=null;const p=at(e);if(!moved&&selected===p)clear();else show(p);});
+  hit.addEventListener('pointerup',e=>{if(e.pointerId!==activePointer)return;activePointer=null;const p=at(e);if(!moved&&selected&&p&&(selected.g===p.g||Math.abs(e.clientX-selectedScreenX())<=12))clear();else show(p);});
   hit.addEventListener('pointercancel',()=>{activePointer=null;});
   hit.addEventListener('lostpointercapture',()=>{activePointer=null;});
-  // Outside the plot, a tap on the graph margin dismisses the marker.
-  svg.addEventListener('pointerdown',e=>{if(e.target!==hit)clear();});
+  function selectedScreenX(){if(!selected)return Infinity;const m=svg.getScreenCTM();if(!m)return Infinity;const p=svg.createSVGPoint();p.x=x(selected.g);p.y=y(selected.rate);return p.matrixTransform(m).x;}
+  // Capture taps on all SVG margins, including unpainted areas.
+  svg.style.touchAction='pan-y';
+  const margin= document.createElementNS(ns,'rect');margin.setAttribute('x','0');margin.setAttribute('y','0');margin.setAttribute('width',String(wide?720:340));margin.setAttribute('height','380');margin.setAttribute('fill','transparent');margin.setAttribute('pointer-events','all');svg.insertBefore(margin,svg.firstChild);
+  svg.addEventListener('pointerdown',e=>{if(e.target!==hit&&e.isPrimary&&e.button===0)marginPointer={id:e.pointerId,x:e.clientX,y:e.clientY};});
+  svg.addEventListener('pointerup',e=>{const m=marginPointer;marginPointer=null;if(m&&m.id===e.pointerId&&Math.abs(e.clientX-m.x)<8&&Math.abs(e.clientY-m.y)<8)clear();});
+  svg.addEventListener('pointercancel',()=>{marginPointer=null;});
   tip.addEventListener('click',clear);
   el('p','縦軸：1/5.0～1/7.0を重点表示（5.6～6.2は0.1刻み）。範囲外は圧縮表示（等間隔ではありません）。',host);
   el('p','G入力・当選確定時点の記録値です。個々の成立Gは推定しません。未実測・未確定Gは補完しません。',host);
