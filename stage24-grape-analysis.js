@@ -64,7 +64,14 @@ function grapeAxis(points){
  const ticks=[5,5.5,6,6.5,7],minorTicks=[5.6,5.7,5.8,5.9,6.1,6.2];
  return {lo,hi,low,high,top,bottom,a,b,y,ticks,minorTicks};
 }
-root.Stage24Grape=Object.freeze({build,grapeAxis});
+function nearestRecordedPoint(points,g){
+ if(!points.length||!Number.isFinite(g))return null;
+ let l=0,h=points.length;
+ while(l<h){const m=(l+h)>>>1;if(points[m].g<g)l=m+1;else h=m;}
+ if(l===0)return points[0];if(l===points.length)return points.at(-1);
+ return g-points[l-1].g<=points[l].g-g?points[l-1]:points[l];
+}
+root.Stage24Grape=Object.freeze({build,grapeAxis,nearestRecordedPoint});
 if(typeof document==='undefined')return;
 const panel=document.getElementById('panel-graph'),area=document.getElementById('stage24-grape-area'),frame=document.getElementById('p31-frame');if(!panel||!area||!frame)return;
 const mode={value:'net'},buttons=[...document.querySelectorAll('[data-stage24-graph-mode]')],host=document.getElementById('stage24-grape-content');
@@ -97,6 +104,32 @@ function render(){
   const stride=Math.max(1,Math.ceil(all.length/600));let d='',open=false;
   all.forEach((p,i)=>{if(p.rate===null){open=false;return;}if(i%stride!==0&&i!==all.length-1&&open)return;d+=(open?'L':'M')+x(p.g)+' '+y(p.rate);open=true;});
   add('path',{d,fill:'none',stroke:'#48b78e','stroke-width':2});const last=valid.at(-1);add('circle',{cx:x(last.g),cy:y(last.rate),r:3,fill:'#48b78e'});host.append(svg);
+  // Q12-2: use recorded checkpoints, never interpolate or mutate records.
+  const guide=add('line',{x1:48,x2:48,y1:axis.top,y2:axis.bottom,stroke:'currentColor',opacity:.65,'stroke-dasharray':'4 3',visibility:'hidden','pointer-events':'none'});
+  const dot=add('circle',{cx:48,cy:axis.top,r:4,fill:'#48b78e',stroke:'currentColor','stroke-width':1,visibility:'hidden','pointer-events':'none'});
+  const tip=el('p','グラフをタッチすると記録値を確認できます。',host);tip.setAttribute('aria-live','off');tip.style.cssText='box-sizing:border-box;height:4em;display:flex;align-items:center;justify-content:center;flex-wrap:wrap;align-content:center;gap:0 .5em;margin:4px 0;padding:4px;border:1px solid currentColor;border-radius:8px;font-size:13px;line-height:1.3;';host.insertBefore(tip,svg);
+  const hit=add('rect',{x:48,y:axis.top,width:right-48,height:axis.bottom-axis.top,fill:'transparent',style:'touch-action:pan-y;cursor:crosshair'});
+  let activePointer=null,startX=0,startY=0,moved=false,selected=null,marginPointer=null;
+  function clear(){selected=null;guide.setAttribute('visibility','hidden');dot.setAttribute('visibility','hidden');tip.textContent='グラフをタッチすると記録値を確認できます。';}
+  function show(p){if(!p)return;selected=p;const px=x(p.g);guide.setAttribute('x1',px);guide.setAttribute('x2',px);guide.setAttribute('visibility','visible');dot.setAttribute('cx',px);dot.setAttribute('cy',y(p.rate));dot.setAttribute('visibility','visible');tip.replaceChildren();const summary=document.createElement('span');summary.textContent=p.g.toLocaleString()+'G ／ ぶどう '+p.grape.toLocaleString()+'回 ／ ';const rate=document.createElement('strong');rate.textContent=fmt(p.rate);rate.style.fontSize='1.3em';tip.append(summary,rate);}
+  function at(e){const matrix=svg.getScreenCTM();if(!matrix)return null;const pt=svg.createSVGPoint();pt.x=e.clientX;pt.y=e.clientY;let local;try{local=pt.matrixTransform(matrix.inverse());}catch(_e){return null;}return nearestRecordedPoint(valid,Math.max(0,Math.min(r.g,(local.x-48)/(right-48)*r.g)));}
+  hit.addEventListener('pointerdown',e=>{if(!e.isPrimary||e.button!==0)return;activePointer=e.pointerId;startX=e.clientX;startY=e.clientY;moved=false;});
+  hit.addEventListener('pointermove',e=>{if(e.pointerId!==activePointer)return;const dx=Math.abs(e.clientX-startX),dy=Math.abs(e.clientY-startY);if(!moved&&dx<5&&dy<5)return;if(!moved&&dy>dx){activePointer=null;return;}moved=true;try{hit.setPointerCapture(e.pointerId);}catch(_e){}show(at(e));});
+  hit.addEventListener('pointerup',e=>{if(e.pointerId!==activePointer)return;activePointer=null;const p=at(e);if(!moved&&selected&&p&&(selected.g===p.g||Math.abs(e.clientX-selectedScreenX())<=12))clear();else show(p);});
+  hit.addEventListener('pointercancel',()=>{activePointer=null;});
+  hit.addEventListener('lostpointercapture',()=>{activePointer=null;});
+  function selectedScreenX(){if(!selected)return Infinity;const m=svg.getScreenCTM();if(!m)return Infinity;const p=svg.createSVGPoint();p.x=x(selected.g);p.y=y(selected.rate);return p.matrixTransform(m).x;}
+  // Capture taps on all SVG margins, including unpainted areas.
+  svg.style.touchAction='pan-y';
+  const margin= document.createElementNS(ns,'rect');margin.setAttribute('x','0');margin.setAttribute('y','0');margin.setAttribute('width',String(wide?720:340));margin.setAttribute('height','380');margin.setAttribute('fill','transparent');margin.setAttribute('pointer-events','all');svg.insertBefore(margin,svg.firstChild);
+  svg.addEventListener('pointerdown',e=>{if(e.target!==hit&&e.isPrimary&&e.button===0)marginPointer={id:e.pointerId,x:e.clientX,y:e.clientY};});
+  svg.addEventListener('pointerup',e=>{const m=marginPointer;marginPointer=null;if(m&&m.id===e.pointerId&&Math.abs(e.clientX-m.x)<8&&Math.abs(e.clientY-m.y)<8)clear();});
+  svg.addEventListener('pointercancel',()=>{marginPointer=null;});
+  // Explicit native HTML button: independent of SVG pointer delivery.
+  const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='表示解除';dismiss.style.cssText='display:block;margin:4px 0 6px auto;min-height:40px;padding:6px 14px;touch-action:manipulation;';
+  dismiss.setAttribute('aria-label','選択地点の数値表示を解除');host.insertBefore(dismiss,svg);
+  dismiss.addEventListener('click',()=>{activePointer=null;marginPointer=null;clear();});
+  tip.addEventListener('click',clear);
   el('p','縦軸：1/5.0～1/7.0を重点表示（5.6～6.2は0.1刻み）。範囲外は圧縮表示（等間隔ではありません）。',host);
   el('p','G入力・当選確定時点の記録値です。個々の成立Gは推定しません。未実測・未確定Gは補完しません。',host);
  }else{
