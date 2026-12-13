@@ -125,6 +125,10 @@ function render(){
   svg.addEventListener('pointerdown',e=>{if(e.target!==hit&&e.isPrimary&&e.button===0)marginPointer={id:e.pointerId,x:e.clientX,y:e.clientY};});
   svg.addEventListener('pointerup',e=>{const m=marginPointer;marginPointer=null;if(m&&m.id===e.pointerId&&Math.abs(e.clientX-m.x)<8&&Math.abs(e.clientY-m.y)<8)clear();});
   svg.addEventListener('pointercancel',()=>{marginPointer=null;});
+  // Explicit native HTML button: independent of SVG pointer delivery.
+  const dismiss=document.createElement('button');dismiss.type='button';dismiss.textContent='表示解除';dismiss.style.cssText='display:block;margin:4px 0 6px auto;min-height:40px;padding:6px 14px;touch-action:manipulation;';
+  dismiss.setAttribute('aria-label','選択地点の数値表示を解除');host.insertBefore(dismiss,svg);
+  dismiss.addEventListener('click',()=>{activePointer=null;marginPointer=null;clear();});
   tip.addEventListener('click',clear);
   el('p','縦軸：1/5.0～1/7.0を重点表示（5.6～6.2は0.1刻み）。範囲外は圧縮表示（等間隔ではありません）。',host);
   el('p','G入力・当選確定時点の記録値です。個々の成立Gは推定しません。未実測・未確定Gは補完しません。',host);
