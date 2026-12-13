@@ -10,7 +10,10 @@ function init(){
  const machines=root.P8MachineEstimator?.models;
  const refs=root.JGLStage13References;
  if(!machines||!refs){noteEl.textContent='機種データを読み込めませんでした。';return;}
- for(const [id,m] of Object.entries(machines)){
+ const entries=Object.entries(machines);
+ const viIndex=entries.findIndex(([id])=>id==='myjuggler-vi');
+ if(viIndex>0)entries.unshift(entries.splice(viIndex,1)[0]);
+ for(const [id,m] of entries){
   const option=document.createElement('option');option.value=id;option.textContent=m.label;select.appendChild(option);
  }
  function cell(tr,value){const el=document.createElement('td');el.textContent=value;tr.appendChild(el);}
