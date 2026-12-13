@@ -108,8 +108,10 @@ function updateDirectButtons(){
  // Writer leases can become available after the history view was rendered.
  // Refresh the eligibility of visible correction buttons without resetting scroll.
  try{
-  const capability=frame.contentWindow?.__p8CorrectionApi?.entries();
-  document.querySelectorAll('.p8-correction-row button[data-stage14-sequence]').forEach(btn=>{
+  const correctionButtons=document.querySelectorAll('.p8-correction-row button[data-stage14-sequence]');
+  const historyVisible=stage23HistoryVisible()&&correctionButtons.length>0;
+  const capability=historyVisible?frame.contentWindow?.__p8CorrectionApi?.entries():null;
+  (historyVisible?correctionButtons:[]).forEach(btn=>{
    const entry=capability?.entries?.find(e=>String(e.sequence)===btn.dataset.stage14Sequence && e.action===btn.dataset.stage14Action);
    const eligible=!!capability?.ready&&!!entry?.eligible&&!p8WriteBlocked();
    btn.disabled=!eligible;btn.title=entry?.reason||(!capability?.ready?'保存権限の確認中です':'');
