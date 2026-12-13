@@ -1,0 +1,68 @@
+<!doctype html><html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Juglog Q12-1 グラフ検証</title><style>body{margin:0;background:#00251b;color:#edf5ed;font:15px system-ui,sans-serif}main{max-width:900px;margin:auto;padding:12px}button,select{font:inherit;padding:9px;margin:4px;border:1px solid #79998c;border-radius:8px;background:#173b32;color:inherit}body.light{background:#edf3e9;color:#183b30}body.light button,body.light select{background:white}section{border:1px solid #77958a;border-radius:12px;padding:10px;margin-top:12px}p{font-size:13px}h2{font-size:18px}svg{display:block}pre{white-space:pre-wrap;overflow-wrap:anywhere}button[aria-pressed=true]{outline:2px solid #48b78e}iframe{display:none}</style></head><body><main><h1>Q12-1 グラフ視認性検証</h1><p>架空データのみ使用。通常実戦・保存領域への接続なし。</p><label>推移パターン<select id="case"><option value="low">A 序盤良好・2.6付近</option><option value="high">B 序盤悪化・8付近</option><option value="both">C 上下とも範囲外</option><option value="inside">D 重点範囲内のみ</option><option value="edge">E 境界値</option><option value="empty">F 確定点なし</option></select></label><button id="theme">ライト／ダーク切替</button><div><button data-stage24-graph-mode="grape">累計ぶどう推移</button><button data-stage24-graph-mode="interval">当選間ぶどう</button></div><section id="panel-graph"><div id="stage24-grape-area"><div id="stage24-grape-content"></div></div></section><section><button id="test">自動検証</button><button id="copy" disabled>結果コピー</button><pre id="report">未実施</pre></section></main><iframe id="p31-frame" title="架空データ供給専用" src="about:blank"></iframe><script>
+/* Stage24 F-001/F-002: read-only recorded grape analysis. */
+(function(root){'use strict';
+function build(snap){
+ if(!snap?.ok||!snap.session||!Array.isArray(snap.events))return {ok:false,reason:'実戦を選択してください。'};
+ const s=snap.session,ev=snap.events,confirmed=new Set(ev.filter(e=>e.type==='BONUS_REVIEW_CONFIRMED').map(e=>e.bonusId));
+ let g=0,grape=0,measured=0,bb=0,rb=0,ig=0,ir=0,im=0,tail=0,blocked=false,uncertain=false,intervalUncertain=false,lastSeq=0;
+ const points=[],rows=[];
+ const rate=(games,count,valid)=>valid&&games>0&&count>0?games/count:null;
+ function point(){
+  if(g<=0)return;
+  const p={g,grape,rate:rate(g,grape,measured===g&&!uncertain&&tail===0&&grape<=g&&ir<=ig)};
+  if(points.at(-1)?.g===g)points[points.length-1]=p;else points.push(p);
+ }
+ function finish(type){
+  const incomplete=im!==ig||intervalUncertain||tail>0||ir>ig;
+  if(ir>ig)uncertain=true;
+  rows.push({type,g:ig,grape:ir,rate:rate(ig,ir,!incomplete),incomplete});
+  ig=ir=im=tail=0;intervalUncertain=false;
+ }
+ for(const e of ev){
+  if(e.sessionId!==s.id||!Number.isSafeInteger(e.sequence)||e.sequence<=lastSeq)return {ok:false,reason:'記録順序を確認できません。'};
+  lastSeq=e.sequence;
+  switch(e.type){
+   case 'GAMES_RECORDED':
+    if(!Number.isSafeInteger(e.delta)||e.delta<=0||blocked)return {ok:false,reason:'通常時Gの記録を確認できません。'};
+    g+=e.delta;ig+=e.delta;if(e.measuredBoth){measured+=e.delta;im+=e.delta;}tail=0;point();break;
+   case 'GRAPE_COUNTED':
+    if(blocked)return {ok:false,reason:'ボーナス消化中の小役記録を確認してください。'};
+    grape++;ir++;tail++;break;
+   case 'BONUS_AWARDED': {
+    if(blocked)return {ok:false,reason:'当選区間を確認できません。'};
+    const valid=!e.pendingReview||confirmed.has(e.bonusId);
+    if(!valid){intervalUncertain=true;uncertain=true;}
+    if(valid){if(e.bonusType==='BB')bb++;else if(e.bonusType==='RB')rb++;else return {ok:false,reason:'当選種別不明'};}
+    // A saved G checkpoint is a record-time estimate, not a per-spin observation.
+    // Confirmed bonus closes the recorded interval even when fruit was entered after G.
+    // No individual fruit position is inferred. Impossible counts stay unverified.
+    if(valid&&ig>0&&ir<=ig)tail=0;
+    else if(tail>0){intervalUncertain=true;uncertain=true;}
+    if(ir>ig){intervalUncertain=true;uncertain=true;}
+    point();finish(valid?e.bonusType:'保留当選');blocked=true;break;}
+   case 'BONUS_COMPLETED': blocked=false;break;
+   case 'SESSION_PAUSED':
+   case 'SEGMENT_STARTED':
+    if(ig||ir){if(tail){intervalUncertain=true;uncertain=true;}finish('中断区間');}
+    break;
+  }
+ }
+ if(g!==s.personalG||grape!==s.grape||measured!==s.measuredG||bb!==s.bb||rb!==s.rb)return {ok:false,reason:'保存済み集計と一致しないため表示を停止しました。'};
+ const currentIncomplete=im!==ig||intervalUncertain||tail>0||ir>ig;
+ const current={type:blocked?'消化待ち':'未当選',g:ig,grape:ir,rate:rate(ig,ir,!currentIncomplete),incomplete:currentIncomplete};
+ if(!blocked||ig||ir)rows.push(current);
+ return {ok:true,g,grape,measured,tail,points,rows,rate:rate(g,grape,measured===g&&!s.hasUnmeasuredG&&!uncertain&&tail===0&&grape<=g&&ir<=ig)};
+}
+root.Stage24OriginalGrape=Object.freeze({build});
+
+})(window);
+const fixtures={low:[2.6,4.3,5.4,5.8,5.9,5.75,5.85,5.8],high:[8,7.2,6.5,6.05,5.95,5.85,5.8,5.75],both:[2.6,9,6.4,6.1,5.9,5.8,6,5.9],inside:[5.7,6.1,5.8,6.2,5.9,6,5.8,5.9],edge:[5,7,5.6,6.2,5.8,6.1],empty:[]};
+function fixture(key){const id='mock',events=[];let g=0,grape=0,seq=0;const push=(type,extra={})=>events.push({type,sessionId:id,sequence:++seq,...extra});const rates=fixtures[key];for(let i=0;i<rates.length;i++){const next=(i===0?26:(i===1?600:1000*(i-1)));if(next<=g)continue;const target=Math.round(next/rates[i]);for(let j=grape;j<target;j++)push('GRAPE_COUNTED');grape=target;push('GAMES_RECORDED',{delta:next-g,measuredBoth:true});g=next;}return {ok:true,session:{id,personalG:g,grape,measuredG:g,bb:0,rb:0,hasUnmeasuredG:false},events};}
+let revision=1,current=fixture('low');const frame=document.getElementById('p31-frame');function install(){frame.contentWindow.__p8ViewsApi={revision:()=>revision,snapshot:()=>current};}install();frame.addEventListener('load',install);
+document.getElementById('case').onchange=e=>{current=fixture(e.target.value);revision++;install();document.querySelector('[data-stage24-graph-mode="grape"]').click();};document.getElementById('theme').onclick=()=>document.body.classList.toggle('light');
+</script><script src="stage25-q12a-grape.js?v=2"></script><script>
+document.querySelector('[data-stage24-graph-mode="grape"]').click();let result;
+document.getElementById('test').onclick=()=>{const A=window.Stage24Grape,old=window.Stage24OriginalGrape,checks={};for(const key of Object.keys(fixtures)){const snap=fixture(key),a=A.build(snap),b=old.build(snap);checks[key+'CalculationEqual']=JSON.stringify(a)===JSON.stringify(b);const points=a.points.filter(p=>p.rate!==null),axis=A.grapeAxis(points);checks[key+'Axis']=points.length?!!axis&&points.every(p=>Number.isFinite(axis.y(p.rate))&&axis.y(p.rate)>=axis.top&&axis.y(p.rate)<=axis.bottom)&&axis.a<axis.b:axis===null;}
+for(const [key,values] of Object.entries({inside:[5,7],lower:[2.6,5.9],upper:[5.9,9],both:[2.6,9],tiny:[4.999999,7.000001],single:[6],extreme:[1,9999999]})){const a=A.grapeAxis(values.map(rate=>({rate})));const ordered=[a.lo,5,5.6,5.7,5.8,5.9,6,6.1,6.2,7,a.hi];checks[key+'Monotonic']=ordered.every((n,i)=>i===0||a.y(n)>=a.y(ordered[i-1]))&&a.y(a.lo)===a.top&&a.y(a.hi)===a.bottom;checks[key+'Focus']=Math.abs((a.b-a.a)/320-(1-(Number(a.low)+Number(a.high))*.1))<1e-9;checks[key+'Ticks']=a.minorTicks.join(',')==='5.6,5.7,5.8,5.9,6.1,6.2'&&a.ticks.includes(6);}
+result={sourceCommit:'a55c1f257158abf0d1c51d5bd33588459a96609d',scope:'mock snapshots; actual candidate renderer and original calculation; no database',checks,pass:Object.values(checks).every(Boolean)};document.getElementById('report').textContent=JSON.stringify(result,null,2);document.getElementById('copy').disabled=false;};document.getElementById('copy').onclick=async()=>{try{await navigator.clipboard.writeText(JSON.stringify(result,null,2));document.getElementById('copy').textContent='コピー済み';}catch{}};
+</script></body></html>
