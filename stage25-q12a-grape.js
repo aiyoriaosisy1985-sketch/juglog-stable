@@ -54,15 +54,15 @@ function build(snap){
 }
 // Stage25 Q12-1: preserve all finite recorded rates, with a visibly marked focus scale.
 function grapeAxis(points){
- const values=points.filter(p=>Number.isFinite(p.rate)&&p.rate>0).map(p=>p.rate);
- if(!values.length)return null;
- const min=Math.min(...values),max=Math.max(...values);
- const lo=Math.min(5,Math.max(0,min-.25)),hi=Math.max(7,max+.25);
- const low=lo<5,high=hi>7,top=25,bottom=185,h=160;
+ let min=Infinity,max=-Infinity;
+ for(const p of points)if(Number.isFinite(p.rate)&&p.rate>0){min=Math.min(min,p.rate);max=Math.max(max,p.rate);}
+ if(!Number.isFinite(min))return null;
+ const lo=min<5?Math.max(0,min-.25):5,hi=max>7?max+.25:7;
+ const low=lo<5,high=hi>7,top=25,bottom=345,h=320;
  const a=top+(low?h*.1:0),b=bottom-(high?h*.1:0);
  const y=n=>n<5?top+(n-lo)/(5-lo)*(a-top):n>7?b+(n-7)/(hi-7)*(bottom-b):a+(n-5)/2*(b-a);
- const ticks=[5,5.5,6,6.5,7];
- return {lo,hi,low,high,top,bottom,a,b,y,ticks};
+ const ticks=[5,5.5,6,6.5,7],minorTicks=[5.6,5.7,5.8,5.9,6.1,6.2];
+ return {lo,hi,low,high,top,bottom,a,b,y,ticks,minorTicks};
 }
 root.Stage24Grape=Object.freeze({build,grapeAxis});
 if(typeof document==='undefined')return;
@@ -81,22 +81,23 @@ function render(){
   const all=r.points,valid=all.filter(p=>p.rate!==null);
   if(!valid.length){el('p','表示できる確定実測点がありません。',host);return;}
   const wide=window.matchMedia('(orientation:landscape) and (min-width:640px)').matches,right=wide?706:326;
-  const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',wide?'0 0 720 220':'0 0 340 220');svg.setAttribute('width','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label','本人Gに対する記録時点の累計ぶどう確率');
+  const svg=document.createElementNS(ns,'svg');svg.setAttribute('viewBox',wide?'0 0 720 380':'0 0 340 380');svg.setAttribute('width','100%');svg.setAttribute('role','img');svg.setAttribute('aria-label','本人Gに対する記録時点の累計ぶどう確率');
   const add=(tag,attrs,txt)=>{const e=document.createElementNS(ns,tag);for(const [k,v] of Object.entries(attrs))e.setAttribute(k,String(v));if(txt!==undefined)e.textContent=txt;svg.append(e);return e;};
   const axis=grapeAxis(valid),x=n=>48+n/Math.max(1,r.g)*(right-48),y=axis.y;
   for(const [enabled,start,end] of [[axis.low,axis.top,axis.a],[axis.high,axis.b,axis.bottom]])if(enabled){
    add('rect',{x:48,y:start,width:right-48,height:end-start,fill:'currentColor',opacity:.055});
    add('text',{x:right-3,y:(start+end)/2+3,'text-anchor':'end','font-size':9,fill:'currentColor',opacity:.8},'圧縮');
   }
+  for(const n of axis.minorTicks){add('line',{x1:48,x2:right,y1:y(n),y2:y(n),stroke:'currentColor',opacity:.16,'stroke-dasharray':'2 3'});add('text',{x:44,y:y(n)+3,'text-anchor':'end','font-size':9,fill:'currentColor',opacity:.8},'1/'+n.toFixed(1));}
   for(const n of axis.ticks){const boundary=n===5&&axis.low||n===7&&axis.high;add('line',{x1:48,x2:right,y1:y(n),y2:y(n),stroke:'currentColor',opacity:boundary?.5:.18,'stroke-dasharray':boundary?'3 3':'none'});add('text',{x:44,y:y(n)+3,'text-anchor':'end','font-size':10,fill:'currentColor'},'1/'+n.toFixed(1));}
   if(axis.low)add('text',{x:44,y:axis.top+3,'text-anchor':'end','font-size':9,fill:'currentColor'},'1/'+axis.lo.toFixed(2));
   if(axis.high)add('text',{x:44,y:axis.bottom+3,'text-anchor':'end','font-size':9,fill:'currentColor'},'1/'+axis.hi.toFixed(2));
-  for(const n of [0,Math.round(r.g/2),r.g])add('text',{x:x(n),y:205,'text-anchor':n===0?'start':n===r.g?'end':'middle','font-size':10,fill:'currentColor'},n+'G');
+  for(const n of [0,Math.round(r.g/2),r.g])add('text',{x:x(n),y:365,'text-anchor':n===0?'start':n===r.g?'end':'middle','font-size':10,fill:'currentColor'},n+'G');
   // Bounded rendering; keep exact calculation and break lines at missing points.
   const stride=Math.max(1,Math.ceil(all.length/600));let d='',open=false;
   all.forEach((p,i)=>{if(p.rate===null){open=false;return;}if(i%stride!==0&&i!==all.length-1&&open)return;d+=(open?'L':'M')+x(p.g)+' '+y(p.rate);open=true;});
   add('path',{d,fill:'none',stroke:'#48b78e','stroke-width':2});const last=valid.at(-1);add('circle',{cx:x(last.g),cy:y(last.rate),r:3,fill:'#48b78e'});host.append(svg);
-  el('p','縦軸：1/5.0～1/7.0を重点表示。範囲外は圧縮表示（等間隔ではありません）。',host);
+  el('p','縦軸：1/5.0～1/7.0を重点表示（5.6～6.2は0.1刻み）。範囲外は圧縮表示（等間隔ではありません）。',host);
   el('p','G入力・当選確定時点の記録値です。個々の成立Gは推定しません。未実測・未確定Gは補完しません。',host);
  }else{
   el('h2','当選間ぶどう確率',host).className='section-title';el('p','本人累計 '+r.g+'G ／ '+r.grape+'回 ／ '+fmt(r.rate),host);
