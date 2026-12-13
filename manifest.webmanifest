@@ -1,7 +1,7 @@
 {
   "id": "./index.html",
-  "name": "Juglog 0.9.0 TEST",
-  "short_name": "Juglog 0.9 TEST",
+  "name": "Juglog",
+  "short_name": "Juglog",
   "description": "ジャグラー実戦記録・推測・収支管理",
   "start_url": "./index.html",
   "scope": "./",
